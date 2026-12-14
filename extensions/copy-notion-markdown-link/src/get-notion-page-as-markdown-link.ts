@@ -1,6 +1,5 @@
 import { showHUD, Clipboard, getFrontmostApplication, closeMainWindow, getPreferenceValues } from "@raycast/api";
-import { runAppleScript } from "@raycast/utils";
-import { markdownLinkTitle } from "./page-title";
+import { NotionPageReadError, notionPageLink, readFrontmostNotionPage } from "./read-notion-page";
 
 export default async function main() {
   try {
@@ -20,82 +19,23 @@ export default async function main() {
     // Save current clipboard content
     const previousClipboard = await Clipboard.readText();
 
-    // Get Notion page information via AppleScript
-    const script = `
-      tell application "Notion"
-        activate
-      end tell
-
-      tell application "System Events"
-        tell process "Notion"
-          -- Get window title (works for both fullscreen and normal windows)
-          set windowTitle to ""
-          try
-            set windowElements to (every UI element whose role is "AXWindow")
-            repeat with elem in windowElements
-              try
-                set elemTitle to value of attribute "AXTitle" of elem
-                if elemTitle is not "" then
-                  set windowTitle to elemTitle
-                  exit repeat
-                end if
-              end try
-            end repeat
-          end try
-          
-          -- Explicitly focus the window
-          try
-            perform action "AXRaise" of front window
-          on error
-            -- Ignore error for fullscreen display
-          end try
-          
-          delay 0.2
-          
-          -- Copy URL with Cmd + L
-          keystroke "l" using command down
-          delay 0.3
-          set linkUrl to the clipboard as text
-          
-          return windowTitle & "|||" & linkUrl
-        end tell
-      end tell
-    `;
-
-    const result = await runAppleScript(script);
-
-    // Validate separator exists exactly once
-    const separatorCount = (result.match(/\|\|\|/g) || []).length;
-    if (separatorCount !== 1) {
-      await showHUD("Failed to parse Notion page information. Please try again.");
-      if (previousClipboard) {
-        await Clipboard.copy(previousClipboard);
+    let windowTitle: string;
+    let cleanedUrl: string;
+    try {
+      ({ windowTitle, url: cleanedUrl } = await readFrontmostNotionPage());
+    } catch (error) {
+      if (error instanceof NotionPageReadError) {
+        await showHUD(error.message);
+        if (previousClipboard) {
+          await Clipboard.copy(previousClipboard);
+        }
+        return;
       }
-      return;
+      throw error;
     }
 
-    const parts = result.split("|||");
-    const windowTitle = parts[0];
-    const linkUrl = parts[1];
-
-    // URL validation
-    if (!linkUrl || !linkUrl.includes("notion.com")) {
-      await showHUD("Failed to copy Notion link. Please try again.");
-      if (previousClipboard) {
-        await Clipboard.copy(previousClipboard);
-      }
-      return;
-    }
-
-    // Remove tracking query parameter
-    const url = new URL(linkUrl);
-    url.searchParams.delete("source");
-    const cleanedUrl = url.toString();
-
-    const { includeWorkspaceName } = getPreferenceValues<Preferences.GetNotionPageAsMarkdownLink>();
-    const cleanedTitle = markdownLinkTitle(windowTitle, includeWorkspaceName);
-
-    const markdownLink = `[${cleanedTitle}](${cleanedUrl})`;
+    const { includeWorkspaceName } = getPreferenceValues<Preferences>();
+    const { markdownLink } = notionPageLink(windowTitle, cleanedUrl, includeWorkspaceName);
 
     await Clipboard.copy(markdownLink);
 

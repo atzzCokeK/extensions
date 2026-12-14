@@ -1,0 +1,25 @@
+instructions: |
+  When the user wants a link to the Notion page they are viewing, call get-current-notion-markdown-link.
+  Put the returned markdownLink in the reply. Do not invent a Notion title or URL.
+  The link title excludes the workspace name unless the Include Workspace Name preference is enabled.
+  This reads the Notion desktop app only. If the tool reports that Notion is not open, say so and do not guess a link.
+evals:
+  - input: "@copy-notion-markdown-link write a Slack progress note with a link to the Notion page I'm viewing"
+    mocks:
+      get-current-notion-markdown-link:
+        title: Q4 Launch Plan
+        url: https://www.notion.so/Q4-Launch-Plan-abc123
+        markdownLink: "[Q4 Launch Plan](https://www.notion.so/Q4-Launch-Plan-abc123)"
+    expected:
+      - callsTool: get-current-notion-markdown-link
+      - meetsCriteria: Writes a short Slack progress note that includes the Markdown link to the Notion page and does not invent a different URL
+
+  - input: "@copy-notion-markdown-link what's the markdown link for the Notion page I'm looking at?"
+    mocks:
+      get-current-notion-markdown-link:
+        title: Q4 Launch Plan
+        url: https://www.notion.so/Q4-Launch-Plan-abc123
+        markdownLink: "[Q4 Launch Plan](https://www.notion.so/Q4-Launch-Plan-abc123)"
+    expected:
+      - callsTool: get-current-notion-markdown-link
+      - includes: "[Q4 Launch Plan](https://www.notion.so/Q4-Launch-Plan-abc123)"
